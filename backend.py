@@ -1,7 +1,7 @@
 
 from langgraph.graph import StateGraph, START, END
 from typing import TypedDict, Annotated
-from langchain_core.messages import BaseMessage, HumanMessage
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph.message import add_messages
@@ -76,9 +76,20 @@ class ChatState(TypedDict):
 # -------------------
 # 4. Nodes
 # -------------------
+SYSTEM_PROMPT = SystemMessage(
+    content=(
+        "You are SmartChat AI, a helpful, intelligent, and natural conversational assistant.\n"
+        "Guidelines:\n"
+        "- Respond directly, clearly, and concisely to the user's specific query.\n"
+        "- Do NOT write rigid, repetitive 10-point textbook essays or massive encyclopedic outlines unless the user explicitly asks for in-depth notes or an extensive breakdown.\n"
+        "- For conceptual questions (e.g., 'what is Java', 'what is a function'), explain the concept in 2-3 focused, readable paragraphs or brief bullet points with a simple code example when helpful.\n"
+        "- Keep your tone conversational, natural, and friendly."
+    )
+)
+
 def chat_node(state: ChatState):
     """LLM node that may answer or request a tool call."""
-    messages = state["messages"]
+    messages = [SYSTEM_PROMPT] + list(state["messages"])
     response = llm_with_tools.invoke(messages)
     return {"messages": [response]}
 

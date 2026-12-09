@@ -336,7 +336,7 @@ AVATARS = {
 # Render history
 for message in st.session_state["message_history"]:
     with st.chat_message(message["role"], avatar=AVATARS.get(message["role"])):
-        st.text(message["content"])
+        st.markdown(message["content"])
 
 user_input = st.chat_input("Type here")
 
@@ -344,7 +344,7 @@ if user_input:
     # Show user's message
     st.session_state["message_history"].append({"role": "user", "content": user_input})
     with st.chat_message("user", avatar="🧑‍💻"):
-        st.text(user_input)
+        st.markdown(user_input)
 
     CONFIG = {
         "configurable": {"thread_id": st.session_state["thread_id"]},
@@ -410,9 +410,10 @@ if user_input:
         {"role": "assistant", "content": ai_message}
     )
 
-    # Trigger title generation in the background/right after AI reply
-    messages = load_conversation(st.session_state["thread_id"])
-    new_title = generate_title_from_llm(messages)
-    if new_title:
-        save_thread_title(st.session_state["thread_id"], new_title)
-        st.rerun()
+    # Trigger title generation only if not already generated
+    if not get_saved_thread_title(st.session_state["thread_id"]):
+        messages = load_conversation(st.session_state["thread_id"])
+        new_title = generate_title_from_llm(messages)
+        if new_title:
+            save_thread_title(st.session_state["thread_id"], new_title)
+            st.rerun()

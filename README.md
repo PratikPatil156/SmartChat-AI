@@ -40,3 +40,4 @@ SmartChat AI is a conversational interface built on top of LangGraph, Streamlit,
    ```bash
    streamlit run frontend.py
    ```
+# python -m streamlit run frontend.py
