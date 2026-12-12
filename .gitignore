@@ -9,3 +9,7 @@
 # Python cache
 __pycache__/
 .pytest_cache/
+
+# React frontend build and dependencies
+frontend/node_modules/
+frontend/dist/

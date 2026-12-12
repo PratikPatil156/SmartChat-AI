@@ -1,15 +1,15 @@
 # SmartChat AI
 
-SmartChat AI is a conversational interface built on top of LangGraph, Streamlit, and Groq. It features stateful conversation memory (via SQLite), custom CSS styling, active thread management, and real-time tool execution status indicators.
+SmartChat AI is a conversational interface built on top of LangGraph, FastAPI, React, Tailwind CSS, and Groq. It features stateful conversation memory (via SQLite), custom styling, active thread management, document/image attachment support, and real-time tool execution status indicators.
 
 ## Features
 
-- **Custom UI:** Sleek radial background, Outfit/Inter typography, and custom sidebar layouts.
-- **Avatars:** Custom user (`🧑‍💻`) and assistant (`🧠`) icons.
-- **Stateful Memory:** Persists chat history across sessions using SQLite checkpointers.
-- **Thread Management:** Create new threads (defaults to "Start Chat"), switch between them, and delete active threads directly from the sidebar.
-- **Actionable Status:** Expandable status blocks for background tool operations (search, stock updates, calculations).
-- **Custom Input Bar:** Sleek black focus borders and circular send action button.
+- **Modern React + Tailwind UI:** Light & Dark theme toggle, left-right chat alignment (`🧑‍💻` / `🧠`), Outfit/Inter typography, and responsive sidebar navigation.
+- **Stateful Memory:** Persists conversation history, titles, pins, and image previews across sessions using SQLite (`AsyncSqliteSaver`) checkpoints.
+- **ChatGPT-Style Thread Controls:** Search conversations, create new chats (`Start Chat`), and manage threads via the `...` menu (**Pin/Unpin**, **Rename**, **Delete**).
+- **Rich Chat Controls:** Stop streaming (`AbortController`), Copy response, Read Aloud (Hindi/English TTS), Regenerate response, and Edit & Resend earlier questions.
+- **Voice & File Attachments:** Speech-to-Text voice input via Groq Whisper (`whisper-large-v3-turbo`), inline image analysis via Groq Vision, and document RAG search (PDF, text, code, CSV) powered by scikit-learn TF-IDF chunking.
+- **Tools Directory & MCP Integration:** Dedicated Tools page with per-tool ON/OFF toggles for local tools (Web & News Search via DuckDuckGo, Stock Price, Calculator, Document Search) and MCP servers (Time & Timezone, Canva Free OAuth with inline exported image preview).
 - **LangSmith Integration:** Built-in support for LangSmith tracing and observability.
 
 ## Setup Instructions
@@ -36,8 +36,13 @@ SmartChat AI is a conversational interface built on top of LangGraph, Streamlit,
    LANGCHAIN_PROJECT=SmartChat-AI
    ```
 
-4. **Run the app:**
+4. **Build the React frontend & run the server:**
    ```bash
-   streamlit run frontend.py
+   cd frontend
+   npm install
+   npm run build
+   cd ..
+   python -m uvicorn api:app --host 0.0.0.0 --port 8000
    ```
-# python -m streamlit run frontend.py
+
+   Open `http://localhost:8000` in your browser.
