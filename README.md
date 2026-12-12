@@ -119,14 +119,21 @@ Create a `.env` file in the project root (`d:\chatbot\.env` / `SmartChat-AI/.env
 ```env
 GROQ_API_KEY=your_groq_api_key_here
 
-# Email OTP Verification & Password Reset (Choose Gmail SMTP OR Resend API)
+# Database (Optional locally — defaults to chatbot.db SQLite; required in cloud)
+# DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
+
+# Email OTP Verification & Password Reset
+# Local dev: Gmail SMTP works directly
 SMTP_EMAIL=your_gmail@gmail.com
 SMTP_APP_PASSWORD=your_16_char_gmail_app_password_without_spaces
+# Cloud (Render Free Tier blocks SMTP ports 465/587 — use HTTPS API):
+# BREVO_API_KEY=xkeysib-xxxxxxxxxxxxx
+# BREVO_SENDER_EMAIL=your_verified_sender@gmail.com
 # OR:
 # RESEND_API_KEY=re_xxxxxxxxxxxxx
 # RESEND_FROM_EMAIL=SmartChat AI <onboarding@resend.dev>
 
-# Optional: Custom JWT Secret (auto-generated in SQLite if omitted)
+# Optional: Custom JWT Secret (auto-generated if omitted)
 # JWT_SECRET_KEY=your_long_random_secret
 
 # Optional: LangSmith Observability
@@ -135,7 +142,7 @@ SMTP_APP_PASSWORD=your_16_char_gmail_app_password_without_spaces
 # LANGCHAIN_PROJECT=SmartChat-AI
 ```
 
-### 4. Build the React frontend & run the backend
+### 4. Build the React frontend & run locally
 ```bash
 cd frontend
 npm install
@@ -146,3 +153,15 @@ python -m uvicorn main:app --app-dir backend --host 0.0.0.0 --port 8000
 
 Open **`http://localhost:8000`** in your browser.
 *(For frontend development hot-reload, run `npm run dev` inside `frontend/` on `http://localhost:5173`, which proxies `/api` to `http://127.0.0.1:8000`.)*
+
+---
+
+## ☁️ Free Cloud Deployment (Render + Neon PostgreSQL)
+
+1. **Neon Database:** Create a free PostgreSQL project on https://neon.tech and copy its `DATABASE_URL`.
+2. **Email API (HTTPS):** Render Free Tier blocks outbound SMTP ports (`465`/`587`). Create a free API key on **Brevo** (`BREVO_API_KEY` + verified `BREVO_SENDER_EMAIL`) or **Resend** (`RESEND_API_KEY`).
+3. **Render Web Service:**
+   - Connect this GitHub repository on https://render.com (**Web Service → Language: Docker → Instance Type: Free**).
+   - Set **Health Check Path** to `/api/health`.
+   - Add Environment Variables: `GROQ_API_KEY`, `DATABASE_URL`, `JWT_SECRET_KEY`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and optional LangSmith variables.
+

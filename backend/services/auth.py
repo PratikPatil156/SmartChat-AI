@@ -30,23 +30,15 @@ from db.users import (
 )
 
 
-def _send_via_resend(to_email: str, subject: str, text_body: str, html_body: str, api_key: str) -> None:
-    from_email = os.getenv("RESEND_FROM_EMAIL", "").strip() or "SmartChat AI <onboarding@resend.dev>"
+def _post_json_email(provider: str, url: str, payload: dict[str, Any], headers: dict[str, str]) -> None:
     req = urllib.request.Request(
-        "https://api.resend.com/emails",
-        data=json.dumps(
-            {
-                "from": from_email,
-                "to": [to_email],
-                "subject": subject,
-                "text": text_body,
-                "html": html_body,
-            }
-        ).encode("utf-8"),
+        url,
+        data=json.dumps(payload).encode("utf-8"),
         headers={
-            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
+            "Accept": "application/json",
             "User-Agent": "SmartChat-AI/1.0",
+            **headers,
         },
         method="POST",
     )
@@ -55,19 +47,56 @@ def _send_via_resend(to_email: str, subject: str, text_body: str, html_body: str
             if resp.status >= 400:
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,
-                    detail="Resend email service rejected the email.",
+                    detail=f"{provider} email service rejected the email.",
                 )
     except urllib.error.HTTPError as exc:
         err_body = exc.read().decode("utf-8", errors="ignore")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Failed to send email via Resend ({exc.code}): {err_body or exc.reason}",
+            detail=f"Failed to send email via {provider} ({exc.code}): {err_body or exc.reason}",
         )
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Failed to connect to Resend email service: {exc}",
+            detail=f"Failed to connect to {provider} email service: {exc}",
         )
+
+
+def _send_via_resend(to_email: str, subject: str, text_body: str, html_body: str, api_key: str) -> None:
+    from_email = os.getenv("RESEND_FROM_EMAIL", "").strip() or "SmartChat AI <onboarding@resend.dev>"
+    _post_json_email(
+        "Resend",
+        "https://api.resend.com/emails",
+        {
+            "from": from_email,
+            "to": [to_email],
+            "subject": subject,
+            "text": text_body,
+            "html": html_body,
+        },
+        {"Authorization": f"Bearer {api_key}"},
+    )
+
+
+def _send_via_brevo(
+    to_email: str,
+    name: str,
+    subject: str,
+    html_body: str,
+    api_key: str,
+    sender_email: str,
+) -> None:
+    _post_json_email(
+        "Brevo",
+        "https://api.brevo.com/v3/smtp/email",
+        {
+            "sender": {"name": "SmartChat AI", "email": sender_email},
+            "to": [{"name": name.strip() or to_email, "email": to_email}],
+            "subject": subject,
+            "htmlContent": f"<html><body>{html_body}</body></html>",
+        },
+        {"api-key": api_key},
+    )
 
 
 def _send_via_smtp(
@@ -113,11 +142,17 @@ def _send_via_smtp(
         )
 
 
-def _dispatch_email(to_email: str, subject: str, text_body: str, html_body: str) -> None:
-    """Send an email using Resend API or configured SMTP credentials."""
+def _dispatch_email(to_email: str, name: str, subject: str, text_body: str, html_body: str) -> None:
+    """Send an email using Brevo API, Resend API, or configured SMTP credentials."""
+    brevo_api_key = os.getenv("BREVO_API_KEY", "").strip()
+    brevo_sender = os.getenv("BREVO_SENDER_EMAIL", "").strip() or os.getenv("SMTP_EMAIL", "").strip()
     resend_api_key = os.getenv("RESEND_API_KEY", "").strip()
     smtp_email = os.getenv("SMTP_EMAIL", "").strip()
     smtp_password = os.getenv("SMTP_APP_PASSWORD", "").strip()
+
+    if brevo_api_key and brevo_sender:
+        _send_via_brevo(to_email, name, subject, html_body, brevo_api_key, brevo_sender)
+        return
 
     if resend_api_key:
         _send_via_resend(to_email, subject, text_body, html_body, resend_api_key)
@@ -130,8 +165,8 @@ def _dispatch_email(to_email: str, subject: str, text_body: str, html_body: str)
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail=(
-            "Email OTP delivery is not configured yet. Add SMTP_EMAIL & SMTP_APP_PASSWORD "
-            "(Gmail App Password) or RESEND_API_KEY in .env and restart the server."
+            "Email OTP delivery is not configured yet. Add BREVO_API_KEY + BREVO_SENDER_EMAIL "
+            "(recommended for Render Free Tier), RESEND_API_KEY, or SMTP_EMAIL + SMTP_APP_PASSWORD."
         ),
     )
 
@@ -165,7 +200,7 @@ def send_verification_email(to_email: str, name: str, otp_code: str) -> None:
         f"Hi {safe_name}, enter this 6-digit code to activate your SmartChat AI account:",
         otp_code,
     )
-    _dispatch_email(to_email, subject, text_body, html_body)
+    _dispatch_email(to_email, safe_name, subject, text_body, html_body)
 
 
 def send_password_reset_email(to_email: str, name: str, otp_code: str) -> None:
@@ -182,7 +217,7 @@ def send_password_reset_email(to_email: str, name: str, otp_code: str) -> None:
         f"Hi {safe_name}, enter this 6-digit code along with your new password:",
         otp_code,
     )
-    _dispatch_email(to_email, subject, text_body, html_body)
+    _dispatch_email(to_email, safe_name, subject, text_body, html_body)
 
 
 def _validate_otp_code(saved_otp: str | None, expires_at: str | None, input_otp: str) -> None:

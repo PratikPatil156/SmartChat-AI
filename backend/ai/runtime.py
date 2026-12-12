@@ -1,17 +1,22 @@
 import asyncio
 import atexit
+import sys
 import threading
 from typing import Any, Awaitable, Callable
 
 import aiosqlite
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-from core.config import DB_PATH
+from core.config import DB_PATH, get_database_url
 from rag_utils import init_rag_db
 
 init_rag_db()
 
-ASYNC_LOOP = asyncio.new_event_loop()
+ASYNC_LOOP = (
+    asyncio.SelectorEventLoop()
+    if sys.platform == "win32" and get_database_url()
+    else asyncio.new_event_loop()
+)
 
 
 def _loop_worker(loop: asyncio.AbstractEventLoop) -> None:
@@ -36,14 +41,34 @@ def run_async(coro: Any) -> Any:
     return future.result()
 
 
-async def _init_checkpointer() -> tuple[aiosqlite.Connection, AsyncSqliteSaver]:
+async def _init_checkpointer() -> tuple[Any, Any, bool]:
+    db_url = get_database_url()
+    if db_url:
+        from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+        from psycopg.rows import dict_row
+        from psycopg_pool import AsyncConnectionPool
+
+        pool = AsyncConnectionPool(
+            conninfo=db_url,
+            min_size=1,
+            max_size=5,
+            max_idle=180.0,
+            open=False,
+            kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+            check=AsyncConnectionPool.check_connection,
+        )
+        await pool.open()
+        saver = AsyncPostgresSaver(pool)
+        await saver.setup()
+        return pool, saver, True
+
     conn = await aiosqlite.connect(DB_PATH)
     saver = AsyncSqliteSaver(conn=conn)
     await saver.setup()
-    return conn, saver
+    return conn, saver, False
 
 
-_ASYNC_DB_CONN, checkpointer = run_async(_init_checkpointer())
+_ASYNC_DB_RESOURCE, checkpointer, _IS_PG_CHECKPOINTER = run_async(_init_checkpointer())
 
 
 async def _close_all_resources() -> None:
@@ -52,7 +77,7 @@ async def _close_all_resources() -> None:
             await hook()
         except Exception:
             pass
-    await _ASYNC_DB_CONN.close()
+    await _ASYNC_DB_RESOURCE.close()
 
 
 def _shutdown_runtime() -> None:

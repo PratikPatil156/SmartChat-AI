@@ -22,3 +22,11 @@ CORS_ORIGINS = [
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_DAYS = 7
 OTP_EXPIRE_MINUTES = 10
+
+
+def get_database_url() -> str:
+    """Return normalized PostgreSQL DATABASE_URL when configured, else empty string for SQLite."""
+    url = os.getenv("DATABASE_URL", "").strip()
+    if url.startswith("postgres://"):
+        return "postgresql://" + url.removeprefix("postgres://")
+    return url

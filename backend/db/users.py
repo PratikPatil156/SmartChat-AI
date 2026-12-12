@@ -1,6 +1,6 @@
 from typing import Any
 
-from db.database import get_connection
+from db.database import get_connection, insert_ignore_thread_owner
 
 
 def get_user_by_email(email: str) -> dict[str, Any] | None:
@@ -117,8 +117,5 @@ def mark_user_verified_and_claim_legacy(user_id: str, legacy_thread_ids: list[st
         )
         if is_first_verified_user:
             for tid in legacy_thread_ids:
-                cur.execute(
-                    "INSERT OR IGNORE INTO thread_owners (thread_id, user_id) VALUES (?, ?)",
-                    (str(tid), user_id),
-                )
+                insert_ignore_thread_owner(cur, tid, user_id)
         conn.commit()

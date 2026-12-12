@@ -1,9 +1,10 @@
 import base64
+from contextlib import contextmanager
 import io
 import os
 import re
 import sqlite3
-from typing import Any
+from typing import Any, Iterator
 
 from PIL import Image, ImageOps
 from pypdf import PdfReader
@@ -12,9 +13,27 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 try:
     from core.config import DB_PATH
+    from db.database import get_connection as _shared_get_connection, is_postgres
 except ImportError:
     _ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     DB_PATH = os.path.join(_ROOT_DIR, "chatbot.db")
+    _shared_get_connection = None
+
+    def is_postgres() -> bool:
+        return False
+
+
+@contextmanager
+def _rag_connection() -> Iterator[Any]:
+    if _shared_get_connection is not None:
+        with _shared_get_connection() as conn:
+            yield conn
+    else:
+        conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+        try:
+            yield conn
+        finally:
+            conn.close()
 
 SUPPORTED_EXTENSIONS = {
     "pdf", "txt", "md", "csv", "json", "py", "js", "ts",
@@ -60,14 +79,14 @@ def prepare_image_data_url(raw_bytes: bytes, max_dim: int = 1024) -> tuple[str, 
 
 
 def init_rag_db() -> None:
-    """Create SQLite tables for storing thread-scoped documents and chunks."""
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    try:
+    """Create tables for storing thread-scoped documents and chunks."""
+    id_col = "SERIAL PRIMARY KEY" if is_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    with _rag_connection() as conn:
         cur = conn.cursor()
         cur.execute(
-            """
+            f"""
             CREATE TABLE IF NOT EXISTS thread_documents (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_col},
                 thread_id TEXT NOT NULL,
                 filename TEXT NOT NULL,
                 file_size INTEGER NOT NULL,
@@ -78,9 +97,9 @@ def init_rag_db() -> None:
             """
         )
         cur.execute(
-            """
+            f"""
             CREATE TABLE IF NOT EXISTS document_chunks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_col},
                 thread_id TEXT NOT NULL,
                 filename TEXT NOT NULL,
                 chunk_index INTEGER NOT NULL,
@@ -92,8 +111,6 @@ def init_rag_db() -> None:
             "CREATE INDEX IF NOT EXISTS idx_doc_chunks_thread ON document_chunks(thread_id)"
         )
         conn.commit()
-    finally:
-        conn.close()
 
 
 def extract_text_from_bytes(filename: str, raw_bytes: bytes) -> str:
@@ -174,8 +191,7 @@ def store_document_chunks(
             "error": "Document was empty after text extraction.",
         }
 
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    try:
+    with _rag_connection() as conn:
         cur = conn.cursor()
         # Replace older upload with the same filename in this thread
         cur.execute(
@@ -198,8 +214,6 @@ def store_document_chunks(
             [(tid, filename, idx, chunk) for idx, chunk in enumerate(chunks, start=1)],
         )
         conn.commit()
-    finally:
-        conn.close()
 
     return {
         "ok": True,
@@ -225,8 +239,7 @@ def ingest_uploaded_file(thread_id: str, filename: str, raw_bytes: bytes) -> dic
 def get_thread_documents(thread_id: str) -> list[dict[str, Any]]:
     """Return metadata of all uploaded documents attached to a thread."""
     init_rag_db()
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    try:
+    with _rag_connection() as conn:
         cur = conn.cursor()
         cur.execute(
             "SELECT filename, file_size, chunk_count FROM thread_documents WHERE thread_id=? ORDER BY id ASC",
@@ -237,36 +250,28 @@ def get_thread_documents(thread_id: str) -> list[dict[str, Any]]:
             {"filename": row[0], "file_size": row[1], "chunk_count": row[2]}
             for row in rows
         ]
-    finally:
-        conn.close()
 
 
 def delete_thread_documents(thread_id: str) -> None:
     """Delete all uploaded documents and chunks for a deleted chat thread."""
     init_rag_db()
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    try:
+    with _rag_connection() as conn:
         cur = conn.cursor()
         cur.execute("DELETE FROM document_chunks WHERE thread_id=?", (str(thread_id),))
         cur.execute("DELETE FROM thread_documents WHERE thread_id=?", (str(thread_id),))
         conn.commit()
-    finally:
-        conn.close()
 
 
 def search_thread_documents(thread_id: str, query: str, top_k: int = 4, max_chars: int = 2800) -> str:
     """Retrieve the most relevant chunks from uploaded documents in this thread using TF-IDF + keyword scoring."""
     init_rag_db()
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    try:
+    with _rag_connection() as conn:
         cur = conn.cursor()
         cur.execute(
             "SELECT filename, chunk_index, content FROM document_chunks WHERE thread_id=? ORDER BY id ASC",
             (str(thread_id),),
         )
         rows = cur.fetchall()
-    finally:
-        conn.close()
 
     if not rows:
         return "No documents have been uploaded in this conversation yet."

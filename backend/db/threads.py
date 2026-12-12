@@ -1,16 +1,13 @@
 from fastapi import HTTPException
 
-from db.database import get_connection
+from db.database import get_connection, insert_ignore_thread_owner, is_postgres, table_exists
 from rag_utils import delete_thread_documents
 
 
 def assign_thread_owner(thread_id: str, user_id: str) -> None:
     with get_connection() as conn:
         cur = conn.cursor()
-        cur.execute(
-            "INSERT OR IGNORE INTO thread_owners (thread_id, user_id) VALUES (?, ?)",
-            (str(thread_id), str(user_id)),
-        )
+        insert_ignore_thread_owner(cur, thread_id, user_id)
         conn.commit()
 
 
@@ -37,9 +34,10 @@ def assert_thread_access(thread_id: str, user_id: str) -> None:
                 raise HTTPException(status_code=403, detail="You do not have access to this conversation.")
             return
         # Unowned thread: only allow claiming if no checkpoints already exist for another session
-        cur.execute("SELECT 1 FROM checkpoints WHERE thread_id=? LIMIT 1", (str(thread_id),))
-        if cur.fetchone():
-            raise HTTPException(status_code=403, detail="You do not have access to this conversation.")
+        if table_exists(cur, "checkpoints"):
+            cur.execute("SELECT 1 FROM checkpoints WHERE thread_id=? LIMIT 1", (str(thread_id),))
+            if cur.fetchone():
+                raise HTTPException(status_code=403, detail="You do not have access to this conversation.")
         cur.execute(
             "INSERT INTO thread_owners (thread_id, user_id) VALUES (?, ?)",
             (str(thread_id), str(user_id)),
@@ -114,10 +112,16 @@ def set_thread_pinned(thread_id: str, pinned: bool) -> None:
 
 
 def delete_thread_all(thread_id: str) -> None:
+    ckpt_tables = (
+        ("checkpoint_writes", "checkpoint_blobs", "checkpoints")
+        if is_postgres()
+        else ("writes", "checkpoints")
+    )
     with get_connection() as conn:
         cur = conn.cursor()
-        cur.execute("DELETE FROM checkpoints WHERE thread_id=?", (str(thread_id),))
-        cur.execute("DELETE FROM writes WHERE thread_id=?", (str(thread_id),))
+        for tbl in ckpt_tables:
+            if table_exists(cur, tbl):
+                cur.execute(f"DELETE FROM {tbl} WHERE thread_id=?", (str(thread_id),))
         cur.execute("DELETE FROM thread_titles WHERE thread_id=?", (str(thread_id),))
         cur.execute("DELETE FROM thread_images WHERE thread_id=?", (str(thread_id),))
         cur.execute("DELETE FROM thread_pins WHERE thread_id=?", (str(thread_id),))

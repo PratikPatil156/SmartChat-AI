@@ -1,3 +1,4 @@
+import os
 from typing import Any
 
 from ddgs import DDGS
@@ -112,7 +113,8 @@ def get_stock_price(symbol: str) -> dict:
     using Alpha Vantage with API key in the URL.
     """
     try:
-        url = f"https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol={symbol}&apikey=C9PE94QUEW9VWGFM"
+        api_key = os.getenv("ALPHAVANTAGE_API_KEY", "C9PE94QUEW9VWGFM").strip()
+        url = f"https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol={symbol}&apikey={api_key}"
         r = requests.get(url, timeout=15)
         r.raise_for_status()
         return r.json()

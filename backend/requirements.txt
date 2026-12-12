@@ -7,10 +7,15 @@ PyJWT
 bcrypt
 python-dotenv
 
+# Database & Checkpointing (SQLite local + PostgreSQL/Neon cloud)
+aiosqlite
+psycopg[binary]
+psycopg-pool
+langgraph-checkpoint-sqlite
+langgraph-checkpoint-postgres
+
 # LangGraph, LangChain & Groq LLMs
 langgraph
-langgraph-checkpoint-sqlite
-aiosqlite
 langchain-core
 langchain-groq
 langchain-community
