@@ -1,0 +1,29 @@
+# Web API, Validation & Auth
+fastapi
+uvicorn
+python-multipart
+pydantic
+PyJWT
+bcrypt
+python-dotenv
+
+# LangGraph, LangChain & Groq LLMs
+langgraph
+langgraph-checkpoint-sqlite
+aiosqlite
+langchain-core
+langchain-groq
+langchain-community
+groq
+
+# MCP Integrations
+langchain-mcp-adapters
+mcp
+mcp-server-time
+
+# Tools, Search, RAG & Media
+requests
+ddgs
+pypdf
+scikit-learn
+pillow

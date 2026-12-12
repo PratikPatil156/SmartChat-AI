@@ -89,7 +89,10 @@ function PreCodeBlock({ children }) {
 
   return (
     <div className="my-3 overflow-hidden rounded-xl border border-slate-200 bg-[#0f172a] text-slate-100 shadow-xs dark:border-slate-700">
-      <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-3.5 py-1.5 text-xs text-slate-300">
+      <div
+        data-code-toolbar="true"
+        className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-3.5 py-1.5 text-xs text-slate-300"
+      >
         <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
           {match ? match[1] : 'code'}
         </span>
@@ -118,6 +121,38 @@ function PreCodeBlock({ children }) {
   );
 }
 
+function renderWithLineBreaks(node) {
+  if (typeof node === 'string') {
+    if (!/<br\s*\/?>/i.test(node)) {
+      return node;
+    }
+    const parts = node.split(/<br\s*\/?>/gi);
+    return parts.map((part, idx) => (
+      <React.Fragment key={idx}>
+        {part}
+        {idx < parts.length - 1 ? <br /> : null}
+      </React.Fragment>
+    ));
+  }
+  if (Array.isArray(node)) {
+    return node.map((child, idx) => (
+      <React.Fragment key={idx}>{renderWithLineBreaks(child)}</React.Fragment>
+    ));
+  }
+  if (React.isValidElement(node)) {
+    if (node.type === 'code' || node.type === 'pre') {
+      return node;
+    }
+    if (node.props && node.props.children !== undefined) {
+      return React.cloneElement(node, {
+        ...node.props,
+        children: renderWithLineBreaks(node.props.children),
+      });
+    }
+  }
+  return node;
+}
+
 function TableWrapper({ children }) {
   return (
     <div className="my-3 w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
@@ -143,6 +178,92 @@ function ToolCallBox({ tool }) {
   );
 }
 
+function buildCleanClipboardHtml(rootEl) {
+  const clone = rootEl.cloneNode(true);
+  // Remove UI-only code toolbars & buttons
+  clone.querySelectorAll('[data-code-toolbar="true"], button').forEach((el) => el.remove());
+  clone.querySelectorAll('table').forEach((table) => {
+    table.setAttribute('border', '1');
+    table.style.borderCollapse = 'collapse';
+    table.style.width = '100%';
+  });
+  clone.querySelectorAll('th, td').forEach((cell) => {
+    cell.style.border = '1px solid #cbd5e1';
+    cell.style.padding = '6px 10px';
+    cell.style.verticalAlign = 'top';
+    cell.style.textAlign = 'left';
+  });
+  clone.querySelectorAll('th').forEach((th) => {
+    th.style.backgroundColor = '#f8fafc';
+    th.style.fontWeight = '600';
+  });
+  return `<div>${clone.innerHTML}</div>`;
+}
+
+function nodeToPlainText(node) {
+  if (!node) return '';
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent || '';
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return '';
+  }
+  if (node.dataset?.codeToolbar === 'true') return '';
+  const tag = node.tagName.toLowerCase();
+  if (tag === 'button' || tag === 'svg') return '';
+  if (tag === 'br') return '\n';
+  if (tag === 'hr') return '\n---\n';
+
+  if (tag === 'pre') {
+    const codeEl = node.querySelector('code');
+    const codeText = (codeEl ? codeEl.textContent : node.textContent) || '';
+    return `\n${codeText.trimEnd()}\n\n`;
+  }
+
+  if (tag === 'table') {
+    const rows = Array.from(node.querySelectorAll('tr'));
+    const formattedRows = rows.map((tr, rIdx) => {
+      const cells = Array.from(tr.children).map((cell) =>
+        nodeToPlainText(cell)
+          .replace(/\n{2,}/g, '\n')
+          .trim()
+      );
+      if (rIdx === 0 && tr.querySelector('th')) {
+        return cells.join('  |  ');
+      }
+      if (cells.length === 2) {
+        const [col1, col2] = cells;
+        return col2.includes('\n') ? `${col1}:\n${col2}` : `${col1}: ${col2}`;
+      }
+      return cells.join('  |  ');
+    });
+    return `\n${formattedRows.join('\n\n')}\n\n`;
+  }
+
+  if (tag === 'ul' || tag === 'ol') {
+    const items = Array.from(node.children).filter(
+      (el) => el.tagName?.toLowerCase() === 'li'
+    );
+    const lines = items.map((li, idx) => {
+      const prefix = tag === 'ol' ? `${idx + 1}. ` : '• ';
+      return `${prefix}${nodeToPlainText(li).trim()}`;
+    });
+    return `\n${lines.join('\n')}\n\n`;
+  }
+
+  const inner = Array.from(node.childNodes).map(nodeToPlainText).join('');
+  if (['h1', 'h2', 'h3', 'h4', 'p', 'blockquote'].includes(tag)) {
+    return `${inner.trim()}\n\n`;
+  }
+  return inner;
+}
+
+function buildCleanPlainText(rootEl) {
+  return nodeToPlainText(rootEl)
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export default function ChatMessage({
   message,
   canRegenerate = false,
@@ -156,6 +277,7 @@ export default function ChatMessage({
   const [isEditing, setIsEditing] = useState(false);
   const [draftText, setDraftText] = useState(message.content || '');
   const editTextareaRef = useRef(null);
+  const markdownRef = useRef(null);
 
   const isUser = message.role === 'user';
   const imageNames = new Set((message.images || []).map((img) => img.filename));
@@ -180,11 +302,37 @@ export default function ChatMessage({
   const handleCopyAnswer = async () => {
     if (!message.content) return;
     try {
-      await navigator.clipboard.writeText(message.content);
+      const plainFallback = message.content
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/^#{1,6}\s+/gm, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/\*([^*]+)\*/g, '$1')
+        .trim();
+
+      const rootEl = markdownRef.current;
+      const cleanPlain = rootEl ? buildCleanPlainText(rootEl) : plainFallback;
+      const cleanHtml = rootEl ? buildCleanClipboardHtml(rootEl) : null;
+
+      if (cleanHtml && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/plain': new Blob([cleanPlain], { type: 'text/plain' }),
+            'text/html': new Blob([cleanHtml], { type: 'text/html' }),
+          }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(cleanPlain);
+      }
       setAnswerCopied(true);
       setTimeout(() => setAnswerCopied(false), 1800);
     } catch {
-      // ignore clipboard errors
+      try {
+        await navigator.clipboard.writeText(message.content);
+        setAnswerCopied(true);
+        setTimeout(() => setAnswerCopied(false), 1800);
+      } catch {
+        // ignore clipboard errors
+      }
     }
   };
 
@@ -354,12 +502,19 @@ export default function ChatMessage({
         {/* Main Markdown Answer */}
         {message.content ? (
           <>
-            <div className="markdown-body">
+            <div ref={markdownRef} className="markdown-body">
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 components={{
                   pre: PreCodeBlock,
                   table: TableWrapper,
+                  td: ({ children }) => <td>{renderWithLineBreaks(children)}</td>,
+                  th: ({ children }) => <th>{renderWithLineBreaks(children)}</th>,
+                  p: ({ children }) => <p>{renderWithLineBreaks(children)}</p>,
+                  li: ({ children }) => <li>{renderWithLineBreaks(children)}</li>,
+                  blockquote: ({ children }) => (
+                    <blockquote>{renderWithLineBreaks(children)}</blockquote>
+                  ),
                   img: ({ src, alt }) =>
                     inlineImageUrls.includes(src) ? null : (
                       <img

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
+  LogOut,
   Moon,
   MoreHorizontal,
   Pencil,
@@ -14,7 +15,18 @@ import {
   X,
 } from 'lucide-react';
 
+function getUserInitials(name, email) {
+  const src = (name || email || 'U').trim();
+  const parts = src.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return src.slice(0, 2).toUpperCase();
+}
+
 export default function Sidebar({
+  user,
+  onLogout,
   threads,
   currentThreadId,
   onNewChat,
@@ -275,14 +287,14 @@ export default function Sidebar({
               onNewChat();
               onCloseMobile?.();
             }}
-            className="mb-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 shadow-xs transition hover:border-black hover:bg-slate-50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-100 dark:hover:border-slate-500 dark:hover:bg-slate-800"
+            className="mb-3.5 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 shadow-xs transition hover:border-black hover:bg-slate-50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-100 dark:hover:border-slate-500 dark:hover:bg-slate-800"
           >
             <span>➕</span>
             <span>New Chat</span>
           </button>
 
           {/* 1-Click Chat / Tools Switcher */}
-          <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200/80 bg-slate-200/50 p-1 dark:border-slate-800 dark:bg-slate-900/80">
+          <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200/80 bg-slate-200/50 p-1 dark:border-slate-800 dark:bg-slate-900/80">
             <button
               type="button"
               onClick={() => {
@@ -322,15 +334,15 @@ export default function Sidebar({
           </div>
 
           {/* Sidebar Chat Search */}
-          <div className="mb-4 flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-2.5 py-1.5 transition focus-within:border-black dark:border-slate-800 dark:bg-slate-900/80 dark:focus-within:border-slate-400">
-            <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 shadow-2xs transition focus-within:border-black dark:border-slate-800 dark:bg-slate-900/80 dark:focus-within:border-slate-400">
+            <Search className="h-4 w-4 shrink-0 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search chats..."
               aria-label="Search conversations"
-              className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
+              className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
             {searchQuery && (
               <button
@@ -390,6 +402,41 @@ export default function Sidebar({
               </>
             )}
           </div>
+
+          {/* Bottom User Profile & Logout Footer */}
+          {user && (
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-200/90 pt-3 dark:border-slate-800">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs"
+                  style={{
+                    background: 'linear-gradient(135deg, #6d28d9 0%, #111827 100%)',
+                  }}
+                >
+                  {getUserInitials(user.name, user.email)}
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-[0.85rem] font-semibold text-slate-900 dark:text-slate-100">
+                    {user.name}
+                  </div>
+                  <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                    {user.email}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onLogout}
+                disabled={isStreaming}
+                title="Sign out"
+                aria-label="Sign out"
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent text-slate-500 transition hover:border-slate-200 hover:bg-white hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-red-400"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 

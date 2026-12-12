@@ -1,19 +1,115 @@
 const API_BASE = '/api';
+const TOKEN_STORAGE_KEY = 'smartchat-auth-token';
+
+let unauthorizedHandler = null;
+
+export function setUnauthorizedHandler(fn) {
+  unauthorizedHandler = fn;
+}
+
+export function getAuthToken() {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAuthToken(token) {
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+async function apiFetch(url, options = {}) {
+  const token = getAuthToken();
+  const headers = new Headers(options.headers || {});
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const res = await fetch(url, { ...options, headers });
+  if (res.status === 401 && unauthorizedHandler && !url.includes('/auth/')) {
+    unauthorizedHandler();
+  }
+  return res;
+}
+
+async function extractErrorMessage(res, fallback) {
+  try {
+    const data = await res.json();
+    return data.detail || data.message || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function postAuthJson(path, body, fallback) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = new Error(await extractErrorMessage(res, fallback));
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+export function registerUser({ name, email, password }) {
+  return postAuthJson('/auth/register', { name, email, password }, 'Registration failed');
+}
+
+export function verifyOtp({ email, otp }) {
+  return postAuthJson('/auth/verify-otp', { email, otp }, 'Invalid verification code');
+}
+
+export function resendOtp({ email }) {
+  return postAuthJson('/auth/resend-otp', { email }, 'Could not resend verification code');
+}
+
+export function loginUser({ email, password }) {
+  return postAuthJson('/auth/login', { email, password }, 'Invalid email or password');
+}
+
+export function forgotPassword({ email }) {
+  return postAuthJson('/auth/forgot-password', { email }, 'Could not send password reset code');
+}
+
+export function resetPassword({ email, otp, new_password }) {
+  return postAuthJson('/auth/reset-password', { email, otp, new_password }, 'Could not reset password');
+}
+
+export async function fetchCurrentUser() {
+  const res = await apiFetch(`${API_BASE}/auth/me`);
+  if (!res.ok) {
+    throw new Error(await extractErrorMessage(res, 'Session expired'));
+  }
+  return res.json();
+}
 
 export async function fetchTools() {
-  const res = await fetch(`${API_BASE}/tools`);
+  const res = await apiFetch(`${API_BASE}/tools`);
   if (!res.ok) throw new Error('Failed to load tools');
   return res.json();
 }
 
 export async function fetchToolsStatus() {
-  const res = await fetch(`${API_BASE}/tools/status`);
+  const res = await apiFetch(`${API_BASE}/tools/status`);
   if (!res.ok) throw new Error('Failed to fetch tools status');
   return res.json();
 }
 
 export async function selectToolsSelection(enabledMcpServers, enabledLocalTools) {
-  const res = await fetch(`${API_BASE}/tools/select`, {
+  const res = await apiFetch(`${API_BASE}/tools/select`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -26,25 +122,25 @@ export async function selectToolsSelection(enabledMcpServers, enabledLocalTools)
 }
 
 export async function fetchThreads() {
-  const res = await fetch(`${API_BASE}/threads`);
+  const res = await apiFetch(`${API_BASE}/threads`);
   if (!res.ok) throw new Error('Failed to load conversations');
   return res.json();
 }
 
 export async function createThread() {
-  const res = await fetch(`${API_BASE}/threads`, { method: 'POST' });
+  const res = await apiFetch(`${API_BASE}/threads`, { method: 'POST' });
   if (!res.ok) throw new Error('Failed to create conversation');
   return res.json();
 }
 
 export async function fetchThreadDetail(threadId) {
-  const res = await fetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}`);
+  const res = await apiFetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}`);
   if (!res.ok) throw new Error('Failed to load thread messages');
   return res.json();
 }
 
 export async function deleteThread(threadId) {
-  const res = await fetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}`, {
+  const res = await apiFetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}`, {
     method: 'DELETE',
   });
   if (!res.ok) throw new Error('Failed to delete conversation');
@@ -52,7 +148,7 @@ export async function deleteThread(threadId) {
 }
 
 export async function pinThread(threadId, pinned) {
-  const res = await fetch(
+  const res = await apiFetch(
     `${API_BASE}/threads/${encodeURIComponent(threadId)}/pin`,
     {
       method: 'PATCH',
@@ -65,7 +161,7 @@ export async function pinThread(threadId, pinned) {
 }
 
 export async function renameThread(threadId, title) {
-  const res = await fetch(
+  const res = await apiFetch(
     `${API_BASE}/threads/${encodeURIComponent(threadId)}/title`,
     {
       method: 'PATCH',
@@ -80,7 +176,7 @@ export async function renameThread(threadId, title) {
 export async function transcribeAudio(audioBlob, filename = 'recording.webm') {
   const formData = new FormData();
   formData.append('audio', audioBlob, filename);
-  const res = await fetch(`${API_BASE}/audio/transcribe`, {
+  const res = await apiFetch(`${API_BASE}/audio/transcribe`, {
     method: 'POST',
     body: formData,
   });
@@ -93,14 +189,7 @@ export async function transcribeAudio(audioBlob, filename = 'recording.webm') {
 
 async function _consumeSseResponse(res, onEvent) {
   if (!res.ok) {
-    let errText = 'Chat request failed';
-    try {
-      const errJson = await res.json();
-      errText = errJson.detail || errJson.message || errText;
-    } catch {
-      // ignore json parse error
-    }
-    throw new Error(errText);
+    throw new Error(await extractErrorMessage(res, 'Chat request failed'));
   }
 
   const reader = res.body.getReader();
@@ -140,9 +229,6 @@ async function _consumeSseResponse(res, onEvent) {
   }
 }
 
-/**
- * Sends a chat turn via multipart/form-data and parses Server-Sent Events (SSE).
- */
 export async function streamChat(
   {
     threadId,
@@ -165,7 +251,7 @@ export async function streamChat(
     formData.append('files', file);
   }
 
-  const res = await fetch(`${API_BASE}/chat/stream`, {
+  const res = await apiFetch(`${API_BASE}/chat/stream`, {
     method: 'POST',
     body: formData,
     signal,
@@ -174,14 +260,11 @@ export async function streamChat(
   await _consumeSseResponse(res, onEvent);
 }
 
-/**
- * Regenerates the latest assistant response in a thread.
- */
 export async function regenerateChat(
   { threadId, enabledMcpServers, enabledLocalTools, signal },
   onEvent
 ) {
-  const res = await fetch(`${API_BASE}/chat/regenerate`, {
+  const res = await apiFetch(`${API_BASE}/chat/regenerate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -195,14 +278,11 @@ export async function regenerateChat(
   await _consumeSseResponse(res, onEvent);
 }
 
-/**
- * Edits an earlier user question in-place and re-streams the answer from that point.
- */
 export async function editChatTurn(
   { threadId, userTurnIndex, message, enabledMcpServers, enabledLocalTools, signal },
   onEvent
 ) {
-  const res = await fetch(`${API_BASE}/chat/edit`, {
+  const res = await apiFetch(`${API_BASE}/chat/edit`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

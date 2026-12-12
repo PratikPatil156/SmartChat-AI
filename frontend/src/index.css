@@ -161,15 +161,31 @@ html.dark .markdown-body a {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.88rem;
+  word-break: normal;
 }
 
 .markdown-body th,
 .markdown-body td {
   border-bottom: 1px solid #e5e7eb;
   border-right: 1px solid #e5e7eb;
-  padding: 0.5rem 0.75rem;
+  padding: 0.65rem 0.85rem;
   text-align: left;
   vertical-align: top;
+  line-height: 1.55;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.markdown-body th {
+  white-space: nowrap;
+}
+
+.markdown-body td:not(:last-child) {
+  min-width: 130px;
+}
+
+.markdown-body td:last-child {
+  min-width: 240px;
 }
 
 html.dark .markdown-body th,

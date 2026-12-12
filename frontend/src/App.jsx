@@ -4,18 +4,23 @@ import Sidebar from './components/Sidebar';
 import ChatMessage from './components/ChatMessage';
 import ChatInput from './components/ChatInput';
 import ToolsPage from './components/ToolsPage';
+import AuthPage from './components/AuthPage';
 import {
   createThread,
   deleteThread,
   editChatTurn,
+  fetchCurrentUser,
   fetchThreadDetail,
   fetchThreads,
   fetchTools,
   fetchToolsStatus,
+  getAuthToken,
   pinThread,
   regenerateChat,
   renameThread,
   selectToolsSelection,
+  setAuthToken,
+  setUnauthorizedHandler,
   streamChat,
 } from './api';
 
@@ -34,6 +39,7 @@ function stripMarkdownForSpeech(markdown) {
   if (!markdown) return '';
   return markdown
     .replace(/```[\s\S]*?```/g, ' Code block. ')
+    .replace(/<br\s*\/?>/gi, ' ')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -72,6 +78,8 @@ function splitSpeechChunks(text, maxLen = 220) {
 }
 
 export default function App() {
+  const [user, setUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(true);
   const [threads, setThreads] = useState([]);
   const [currentThreadId, setCurrentThreadId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -210,9 +218,62 @@ export default function App() {
     }
   }, []);
 
+  const handleLogout = useCallback(() => {
+    abortControllerRef.current?.abort();
+    stopSpeaking();
+    setAuthToken('');
+    setUser(null);
+    setThreads([]);
+    setCurrentThreadId(null);
+    setMessages([]);
+    setActiveView('chat');
+    setIsStreaming(false);
+    setSidebarOpen(false);
+  }, [stopSpeaking]);
+
   useEffect(() => {
-    init();
+    setUnauthorizedHandler(handleLogout);
+    return () => setUnauthorizedHandler(null);
+  }, [handleLogout]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function verifySession() {
+      const token = getAuthToken();
+      if (!token) {
+        if (!cancelled) setAuthChecking(false);
+        return;
+      }
+      try {
+        const res = await fetchCurrentUser();
+        if (!cancelled) {
+          setUser(res.user || null);
+          if (res.user) {
+            await init();
+          }
+        }
+      } catch {
+        setAuthToken('');
+        if (!cancelled) setUser(null);
+      } finally {
+        if (!cancelled) setAuthChecking(false);
+      }
+    }
+    verifySession();
+    return () => {
+      cancelled = true;
+    };
   }, [init]);
+
+  const handleAuthSuccess = async (authData) => {
+    setAuthToken(authData.access_token);
+    setUser(authData.user);
+    setThreads([]);
+    setCurrentThreadId(null);
+    setMessages([]);
+    setActiveView('chat');
+    await init();
+  };
 
   const handleToggleSpeak = (msgKey, rawMarkdown) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
@@ -859,10 +920,30 @@ export default function App() {
     }
   }
 
+  if (authChecking) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center bg-white text-sm text-slate-400 dark:bg-[#0b0f17]">
+        Loading SmartChat AI...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthPage
+        onAuthSuccess={handleAuthSuccess}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    );
+  }
+
   return (
     <div className="flex h-screen w-full overflow-hidden bg-white text-black dark:bg-[#0b0f17] dark:text-slate-100">
       {/* Sidebar */}
       <Sidebar
+        user={user}
+        onLogout={handleLogout}
         threads={threads}
         currentThreadId={currentThreadId}
         onNewChat={handleNewChat}

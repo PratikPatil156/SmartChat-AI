@@ -10,8 +10,11 @@ from pypdf import PdfReader
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "chatbot.db")
+try:
+    from core.config import DB_PATH
+except ImportError:
+    _ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    DB_PATH = os.path.join(_ROOT_DIR, "chatbot.db")
 
 SUPPORTED_EXTENSIONS = {
     "pdf", "txt", "md", "csv", "json", "py", "js", "ts",
@@ -286,20 +289,26 @@ def search_thread_documents(thread_id: str, query: str, top_k: int = 4, max_char
             except ValueError:
                 continue
 
-        # Add exact query term overlap boost so identifiers, filenames, and numbers match reliably
+        # Add exact query term overlap boost across content + filename
         q_terms = {t for t in re.findall(r"[a-zA-Z0-9_]+", query.lower()) if len(t) >= 2}
         if q_terms:
-            for idx, txt in enumerate(texts):
-                low = txt.lower()
+            for idx, (fname, _, txt) in enumerate(rows):
+                low = f"{fname} {txt}".lower()
                 hits = sum(1 for term in q_terms if term in low)
                 scores[idx] += 0.15 * (hits / len(q_terms))
 
-        ranked_indices = sorted(range(len(rows)), key=lambda i: scores[i], reverse=True)[:top_k]
+        # If no keywords matched (e.g. generic/Hinglish question like 'isame ky hai'), return chunks from the latest upload
+        if max(scores, default=0.0) <= 0.0:
+            latest_filename = rows[-1][0]
+            latest_indices = [i for i, r in enumerate(rows) if r[0] == latest_filename]
+            ranked_indices = latest_indices[:top_k]
+        else:
+            ranked_indices = sorted(range(len(rows)), key=lambda i: scores[i], reverse=True)[:top_k]
 
-        # For summary/overview questions, ensure chunk #1 (index 0) is included for context
-        if any(w in query.lower() for w in ("summary", "summarize", "overview", "about", "explain", "what is")):
-            if 0 not in ranked_indices:
-                ranked_indices = [0] + ranked_indices[: top_k - 1]
+            # For summary/overview questions, ensure chunk #1 (index 0) is included for context
+            if any(w in query.lower() for w in ("summary", "summarize", "overview", "about", "explain", "what is")):
+                if 0 not in ranked_indices:
+                    ranked_indices = [0] + ranked_indices[: top_k - 1]
 
         # Preserve natural reading order of selected chunks
         selected = [rows[i] for i in sorted(ranked_indices)]
