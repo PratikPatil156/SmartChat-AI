@@ -1,6 +1,8 @@
 # 🧠 SmartChat AI
 
-**SmartChat AI** is a full-stack conversational AI assistant built with **FastAPI**, **LangGraph**, **React**, **Tailwind CSS**, and **Groq** — featuring secure JWT authentication with 6-digit Email OTP verification & password reset, persistent SQLite memory, document RAG, vision & voice support, and live MCP plugin integrations.
+**🚀 Live App:** **[https://smartchat-ai-jxzn.onrender.com](https://smartchat-ai-jxzn.onrender.com)**
+
+**SmartChat AI** is a full-stack conversational AI assistant built with **FastAPI**, **LangGraph**, **React**, **Tailwind CSS**, and **Groq** — featuring secure JWT authentication with 6-digit Email OTP verification & password reset, persistent **PostgreSQL (Neon) / SQLite** memory, document RAG, vision & voice support, and live MCP plugin integrations.
 
 ---
 
@@ -8,7 +10,7 @@
 
 ### 🔐 Authentication & Security
 - **JWT + bcrypt Auth:** Stateless 7-day Bearer JWT sessions (`HS256`) with bcrypt password hashing and strict per-user conversation isolation (`thread_owners`).
-- **6-Digit Email OTP Verification:** New accounts require email verification (`is_verified = 1`, 10-minute OTP expiry) via **Gmail SMTP** or **Resend API** before signing in.
+- **6-Digit Email OTP Verification:** New accounts require email verification (`is_verified = 1`, 10-minute OTP expiry) via **Brevo HTTPS API**, **Resend API**, or **Gmail SMTP** before signing in.
 - **Forgot & Reset Password:** Dedicated 6-digit reset OTP workflow (`POST /api/auth/forgot-password` & `/api/auth/reset-password`) with resend cooldown.
 
 ### 💬 ChatGPT-Style React + Tailwind Interface
@@ -18,7 +20,7 @@
 
 ### 🤖 AI Engine, RAG, Vision & Voice
 - **Automatic Groq Fallback Chain:** Routes chat turns through `openai/gpt-oss-120b` → `openai/gpt-oss-20b` → `qwen/qwen3.8-27b` on rate limits or TPM spikes.
-- **Smart Document Search (RAG):** Upload PDFs, Markdown, CSV, JSON, code, or text files (`rag_utils.py`); chunks are stored per thread in SQLite and retrieved via TF-IDF cosine similarity (`search_uploaded_documents`).
+- **Smart Document Search (RAG):** Upload PDFs, Markdown, CSV, JSON, code, or text files (`rag_utils.py`); chunks are stored per thread in PostgreSQL/SQLite and retrieved via TF-IDF cosine similarity (`search_uploaded_documents`).
 - **Vision & Voice:** Analyze uploaded images (`png`, `jpg`, `jpeg`, `webp`) via Groq Vision (`qwen/qwen3.8-27b`) and transcribe microphone recordings via Groq Whisper (`whisper-large-v3-turbo` → `whisper-large-v3`).
 
 ### 🧰 Tools & MCP Plugins Directory
