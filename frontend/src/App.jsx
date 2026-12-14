@@ -5,6 +5,7 @@ import ChatMessage from './components/ChatMessage';
 import ChatInput from './components/ChatInput';
 import ToolsPage from './components/ToolsPage';
 import AuthPage from './components/AuthPage';
+import LandingPage from './components/LandingPage';
 import {
   createThread,
   deleteThread,
@@ -80,6 +81,8 @@ function splitSpeechChunks(text, maxLen = 220) {
 export default function App() {
   const [user, setUser] = useState(null);
   const [authChecking, setAuthChecking] = useState(true);
+  const [unauthView, setUnauthView] = useState('landing'); // 'landing' | 'auth'
+  const [authInitialMode, setAuthInitialMode] = useState('login'); // 'login' | 'register'
   const [threads, setThreads] = useState([]);
   const [currentThreadId, setCurrentThreadId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -229,6 +232,7 @@ export default function App() {
     setActiveView('chat');
     setIsStreaming(false);
     setSidebarOpen(false);
+    setUnauthView('landing');
   }, [stopSpeaking]);
 
   useEffect(() => {
@@ -929,8 +933,23 @@ export default function App() {
   }
 
   if (!user) {
+    if (unauthView === 'landing') {
+      return (
+        <LandingPage
+          onOpenAuth={(targetMode = 'register') => {
+            setAuthInitialMode(targetMode);
+            setUnauthView('auth');
+          }}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
+      );
+    }
+
     return (
       <AuthPage
+        initialMode={authInitialMode}
+        onBackToHome={() => setUnauthView('landing')}
         onAuthSuccess={handleAuthSuccess}
         theme={theme}
         onToggleTheme={toggleTheme}

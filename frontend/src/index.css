@@ -31,6 +31,12 @@
   input:focus {
     outline: none;
   }
+
+  /* Hide Edge/IE built-in password reveal icon so custom eye toggle is not duplicated */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
 }
 
 /* Custom sleek scrollbar */

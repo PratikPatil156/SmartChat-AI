@@ -23,8 +23,14 @@ import {
   verifyOtp,
 } from '../api';
 
-export default function AuthPage({ onAuthSuccess, theme, onToggleTheme }) {
-  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'verify' | 'forgot' | 'reset'
+export default function AuthPage({
+  onAuthSuccess,
+  theme,
+  onToggleTheme,
+  initialMode = 'login',
+  onBackToHome,
+}) {
+  const [mode, setMode] = useState(initialMode); // 'login' | 'register' | 'verify' | 'forgot' | 'reset'
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,6 +47,12 @@ export default function AuthPage({ onAuthSuccess, theme, onToggleTheme }) {
   const [isResending, setIsResending] = useState(false);
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
+
+  useEffect(() => {
+    setMode(initialMode);
+    setError('');
+    setInfoMessage('');
+  }, [initialMode]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -247,6 +259,18 @@ export default function AuthPage({ onAuthSuccess, theme, onToggleTheme }) {
 
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center justify-center bg-[#f8f9fa] px-4 py-10 text-black dark:bg-[#0b0f17] dark:text-slate-100">
+      {/* Top-left Back to Home button */}
+      {onBackToHome && (
+        <button
+          type="button"
+          onClick={onBackToHome}
+          className="fixed left-5 top-5 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-black hover:text-black dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-500"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Home</span>
+        </button>
+      )}
+
       {/* Top-right Theme Toggle */}
       <button
         type="button"
