@@ -379,7 +379,7 @@ export default function ChatInput({
               placeholder={
                 isTranscribing
                   ? 'Transcribing speech with Groq Whisper...'
-                  : 'Type here, speak with mic, or attach a file / photo...'
+                  : 'Ask anything'
               }
               className="max-h-40 min-h-[36px] flex-1 resize-none border-none bg-transparent py-1.5 text-[0.95rem] leading-[22px] text-black placeholder:text-slate-400 focus:outline-none focus:ring-0 disabled:opacity-60 dark:text-white dark:placeholder:text-slate-500"
             />
